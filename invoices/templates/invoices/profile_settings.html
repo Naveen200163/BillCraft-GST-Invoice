@@ -1,0 +1,58 @@
+{% extends 'invoices/base.html' %}
+{% block title %}Business Profile - BillCraft{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-header section-header py-3>
+                Business & Tax Settings
+            </div>
+            <div class="card-body p-4">
+                <form method="POST">
+                    {% csrf_token %}
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Business / Company Name *</label>
+                            <input type="text" name="business_name" value="{{ profile.business_name|default:'' }}" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">GSTIN (Optional)</label>
+                            <input type="text" name="gstin" maxlength="15" value="{{ profile.gstin|default:'' }}" class="form-control text-uppercase" placeholder="e.g. 33AABCU9603R1ZM">
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Home State *</label>
+                            <select name="state" class="form-select">
+                                {% for st in states %}
+                                    <option value="{{ st }}" {% if profile.state == st %}selected{% elif not profile and st == 'Tamil Nadu' %}selected{% endif %}>{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Email</label>
+                            <input type="email" name="email" value="{{ profile.email|default:user.email }}" class="form-control">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Phone</label>
+                            <input type="text" name="phone" value="{{ profile.phone|default:'' }}" class="form-control">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Office Address *</label>
+                        <textarea name="address" rows="3" class="form-control" required>{{ profile.address|default:'' }}</textarea>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-navy px-4">Save Details</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

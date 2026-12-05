@@ -1,0 +1,98 @@
+{% extends 'invoices/base.html' %}
+{% block title %}Clients - BillCraft{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Left Form -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0">
+            <div class="card-header section-header py-3">
+                Add New Client
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Client / Company Name *</label>
+                        <input type="text" name="name" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">State *</label>
+                            <select name="state" class="form-select form-select-sm">
+                                {% for st in states %}
+                                    <option value="{{ st }}" {% if st == 'Tamil Nadu' %}selected{% endif %}>{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Client GSTIN</label>
+                            <input type="text" name="gstin" maxlength="15" class="form-control form-control-sm text-uppercase">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Email</label>
+                            <input type="email" name="email" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Phone</label>
+                            <input type="text" name="phone" class="form-control form-control-sm">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Address</label>
+                        <textarea name="address" rows="2" class="form-control form-control-sm"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-navy btn-sm w-100 py-2 fw-semibold">
+                        + Save Client
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Table -->
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-bold py-3">
+                Saved Clients ({{ clients.count }})
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="custom-thead">
+                        <tr>
+                            <th>Name</th>
+                            <th>State</th>
+                            <th>GSTIN</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for client in clients %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">{{ client.name }}</div>
+                                <small class="text-muted">{{ client.email }} {% if client.phone %}| {{ client.phone }}{% endif %}</small>
+                            </td>
+                            <td>{{ client.state }}</td>
+                            <td><small class="text-muted">{{ client.gstin|default:"Unregistered" }}</small></td>
+                            <td class="text-end">
+                                <form method="POST" action="{% url 'delete_client' client.pk %}" onsubmit="return confirm('Delete this client?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center py-4 text-muted">No clients added yet.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
