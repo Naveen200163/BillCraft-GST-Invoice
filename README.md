@@ -1,6 +1,4 @@
-# BillCraft — GST Invoice & Billing Management System
-
-# BillCraft — GST-Compliant Tax Invoice & Billing Generator
+# BillCraft — GST-Compliant Tax Invoice & Billing Management System
 
 **Live Demo:** https://billcraft.pythonanywhere.com
 
