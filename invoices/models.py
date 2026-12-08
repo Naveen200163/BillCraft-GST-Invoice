@@ -82,7 +82,7 @@ class Invoice(models.Model):
     ]
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT)
-    invoice_number = models.CharField(max_length=16, unique=True, blank=True)
+    invoice_number = models.CharField(max_length=50, blank=True)
     invoice_date = models.DateField(default=timezone.now)
     due_date = models.DateField(null=True, blank=True)
     place_of_supply = models.CharField(max_length=2, choices=STATE_CHOICES, default="33")
@@ -93,6 +93,14 @@ class Invoice(models.Model):
     total_tax = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     round_off = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     grand_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "invoice_number"],
+                name="unique_invoice_number_per_user",
+            )
+        ]
 
     @property
     def is_inter_state(self):
@@ -140,10 +148,30 @@ class Invoice(models.Model):
                 today = parse_date(today) or timezone.now().date()
             fy_start = today.year if today.month >= 4 else today.year - 1
             fy_tag = f"{fy_start % 100:02d}-{(fy_start + 1) % 100:02d}"
-            count = Invoice.objects.filter(
-                user=self.user, invoice_number__startswith=f"INV/{fy_tag}/"
-            ).count() + 1
-            self.invoice_number = f"INV/{fy_tag}/{count:04d}"
+            prefix = f"INV/{fy_tag}/"
+
+            existing_numbers = Invoice.objects.filter(
+                user=self.user,
+                invoice_number__startswith=prefix,
+            ).values_list("invoice_number", flat=True)
+
+            max_seq = 0
+            for num in existing_numbers:
+                try:
+                    seq_part = int(num.split("/")[-1])
+                    if seq_part > max_seq:
+                        max_seq = seq_part
+                except (ValueError, IndexError):
+                    continue
+
+            next_seq = max_seq + 1
+            candidate = f"{prefix}{next_seq:04d}"
+            while Invoice.objects.filter(user=self.user, invoice_number=candidate).exists():
+                next_seq += 1
+                candidate = f"{prefix}{next_seq:04d}"
+
+            self.invoice_number = candidate
+
         super().save(*args, **kwargs)
 
     def __str__(self):
