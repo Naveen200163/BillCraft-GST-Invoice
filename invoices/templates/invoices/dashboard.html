@@ -1,146 +1,110 @@
-{% extends 'invoices/base.html' %}
-{% block title %}Dashboard - BillCraft{% endblock %}
+{% extends "base.html" %}
+{% block title %}Dashboard | BillCraft{% endblock %}
 
 {% block content %}
-{% if not profile %}
-<div class="alert alert-info d-flex justify-content-between align-items-center shadow-sm">
+<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
     <div>
-        <strong>Setup Required:</strong> Please add your Business Name, GSTIN, and Home State before creating invoices.
+        <h1 class="text-2xl font-bold">GST Billing Dashboard</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+            {% if profile and profile.gstin %}
+                GSTIN: <span class="font-mono font-semibold text-indigo-400">{{ profile.gstin }}</span> | {{ profile.company_name }}
+            {% else %}
+                <a href="{% url 'business_settings' %}" class="text-amber-400 underline">Setup your Company GSTIN &amp; UPI ID first</a>
+            {% endif %}
+        </p>
     </div>
-    <a href="{% url 'profile_settings' %}" class="btn btn-navy btn-sm">Setup Business Profile</a>
-</div>
-{% endif %}
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h4 class="fw-bold mb-0">Billing Dashboard</h4>
-    <a href="{% url 'create_invoice' %}" class="btn btn-navy btn-sm">
-        <i class="bi bi-plus-circle me-1"></i> Create Invoice
-    </a>
-</div>
-
-<!-- Summary Cards -->
-<div class="row g-3 mb-4">
-    <div class="col-sm-6 col-lg-3">
-        <div class="card shadow-sm border-0 border-start border-success border-4">
-            <div class="card-body">
-                <div class="field-label">PAID REVENUE</div>
-                <h4 class="fw-bold text-success mt-1 mb-0">₹{{ total_revenue|floatformat:2 }}</h4>
-            </div>
-        </div>
-    </div>
-    <div class="col-sm-6 col-lg-3">
-        <div class="card shadow-sm border-0 border-start border-warning border-4">
-            <div class="card-body">
-                <div class="text-muted small fw-semibold">PENDING AMOUNT</div>
-                <h4 class="fw-bold text-warning mt-1 mb-0">₹{{ pending_amount|floatformat:2 }}</h4>
-            </div>
-        </div>
-    </div>
-    <div class="col-sm-6 col-lg-3">
-        <div class="card shadow-sm border-0 border-start border-primary border-4">
-            <div class="card-body">
-                <div class="text-muted small fw-semibold">TOTAL INVOICES</div>
-                <h4 class="fw-bold text-primary mt-1 mb-0">{{ total_count }}</h4>
-            </div>
-        </div>
-    </div>
-    <div class="col-sm-6 col-lg-3">
-        <div class="card shadow-sm border-0 border-start border-info border-4">
-            <div class="card-body">
-                <div class="text-muted small fw-semibold">TOTAL CLIENTS</div>
-                <h4 class="fw-bold text-info mt-1 mb-0">{{ client_count }}</h4>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Search & Filter -->
-<div class="card shadow-sm border-0 mb-4">
-    <div class="card-body py-3">
-        <form method="GET" class="row g-2 align-items-center">
-            <div class="col-md-5">
-                <input type="text" name="q" value="{{ search_query }}" class="form-control form-control-sm" placeholder="Search by Invoice # or Client Name...">
-            </div>
-            <div class="col-md-3">
-                <select name="status" class="form-select form-select-sm">
-                    <option value="">All Status</option>
-                    <option value="Paid" {% if status_filter == 'Paid' %}selected{% endif %}>Paid</option>
-                    <option value="Unpaid" {% if status_filter == 'Unpaid' %}selected{% endif %}>Unpaid</option>
-                    <option value="Overdue" {% if status_filter == 'Overdue' %}selected{% endif %}>Overdue</option>
-                </select>
-            </div>
-            <div class="col-md-4 d-flex gap-2">
-                <button type="submit" class="btn btn-secondary btn-sm px-3">Search</button>
-                {% if search_query or status_filter %}
-                    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary btn-sm">Clear</a>
-                {% endif %}
-            </div>
+    <div class="flex flex-wrap items-center gap-2">
+        <form action="{% url 'export_gstr1_csv' %}" method="get" class="flex items-center gap-2">
+           <input type="month" name="month" value="{{ current_month }}" class="px-3 py-2 rounded-lg text-xs bg-white dark:bg-navycard border border-slate-300 dark:border-indigo-900 dark:[color-scheme:dark]">
+            <button type="submit" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 dark:bg-indigo-950 hover:bg-indigo-900 text-indigo-200 border border-indigo-800">
+                Export GSTR-1 CSV
+            </button>
         </form>
+        <a href="{% url 'create_invoice' %}" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow">
+            + Create Tax Invoice
+        </a>
     </div>
 </div>
+
+<!-- KPI Summary Cards -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="p-4 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950">
+        <p class="text-xs text-slate-500 dark:text-slate-400">Collected Revenue (Paid)</p>
+        <p class="text-2xl font-bold text-emerald-500 mt-1">Rs. {{ total_revenue|floatformat:2 }}</p>
+    </div>
+    <div class="p-4 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950">
+        <p class="text-xs text-slate-500 dark:text-slate-400">Pending Receivables</p>
+        <p class="text-2xl font-bold text-amber-400 mt-1">Rs. {{ pending_amount|floatformat:2 }}</p>
+    </div>
+    <div class="p-4 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950">
+        <p class="text-xs text-slate-500 dark:text-slate-400">Overdue Invoices</p>
+        <p class="text-2xl font-bold text-rose-500 mt-1">{{ overdue_count }}</p>
+    </div>
+    <div class="p-4 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950">
+        <p class="text-xs text-slate-500 dark:text-slate-400">Low Stock Alerts (&le;5)</p>
+        <p class="text-2xl font-bold text-indigo-400 mt-1">{{ low_stock_products.count }}</p>
+    </div>
+</div>
+
+<!-- Search & Filter Bar -->
+<form method="get" class="flex flex-col sm:flex-row gap-3 mb-5">
+    <input type="text" name="q" value="{{ query }}" placeholder="Search Invoice No (INV/26-27/...) or Customer..."
+           class="flex-1 px-4 py-2 rounded-xl text-sm bg-white dark:bg-navycard border border-slate-300 dark:border-indigo-900">
+    <select name="status" class="px-4 py-2 rounded-xl text-sm bg-white dark:bg-navycard border border-slate-300 dark:border-indigo-900">
+        <option value="">All Statuses</option>
+        <option value="PAID" {% if status_filter == 'PAID' %}selected{% endif %}>Paid</option>
+        <option value="UNPAID" {% if status_filter == 'UNPAID' %}selected{% endif %}>Unpaid</option>
+        <option value="OVERDUE" {% if status_filter == 'OVERDUE' %}selected{% endif %}>Overdue</option>
+        <option value="CANCELLED" {% if status_filter == 'CANCELLED' %}selected{% endif %}>Cancelled</option>
+    </select>
+    <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">Filter</button>
+</form>
 
 <!-- Invoices Table -->
-<div class="card shadow-sm border-0">
-    <div class="card-header section-header py-3">
-        Recent Invoices
-    </div>
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-            <thead class="custom-thead">
-                <tr>
-                    <th>Invoice #</th>
-                    <th>Client Name</th>
-                    <th>GST Type</th>
-                    <th>Due Date</th>
-                    <th class="text-end">Total Amount</th>
-                    <th class="text-center">Status</th>
-                    <th class="text-end">Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for inv in invoices %}
-                <tr>
-                    <td class="fw-semibold">
-                        <a href="{% url 'invoice_detail' inv.pk %}" class="text-decoration-none">{{ inv.invoice_number }}</a>
-                    </td>
-                    <td>
-                        <div>{{ inv.client.name }}</div>
-                        <small class="text-muted">{{ inv.client.state }}</small>
-                    </td>
-                    <td>
-                        {% if inv.is_interstate %}
-                            <span class="badge bg-info text-dark">IGST</span>
-                        {% else %}
-                            <span class="badge bg-primary">CGST + SGST</span>
-                        {% endif %}
-                    </td>
-                    <td>{{ inv.due_date|date:"d M Y" }}</td>
-                    <td class="text-end fw-bold">₹{{ inv.grand_total|floatformat:2 }}</td>
-                    <td class="text-center">
-                        {% if inv.status == 'Paid' %}
-                            <span class="badge bg-success">Paid</span>
-                        {% elif inv.status == 'Overdue' %}
-                            <span class="badge bg-danger">Overdue</span>
-                        {% else %}
-                            <span class="badge bg-warning text-dark">Unpaid</span>
-                        {% endif %}
-                    </td>
-                    <td class="text-end">
-                        <a href="{% url 'invoice_detail' inv.pk %}" class="btn btn-outline-secondary btn-sm">View</a>
-                        <a href="{% url 'download_invoice_pdf' inv.pk %}" class="btn btn-navy btn-sm">
-                            <i class="bi bi-download"></i> PDF
-                        </a>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="7" class="text-center py-4 text-muted">
-                        No invoices available yet. Click <strong>Create Invoice</strong> to generate your first GST invoice.
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+<div class="overflow-x-auto rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950">
+    <table class="w-full text-left text-sm">
+        <thead class="bg-slate-100 dark:bg-slate-900/80 text-xs uppercase text-slate-500 dark:text-slate-400">
+            <tr>
+                <th class="px-4 py-3">Invoice No</th>
+                <th class="px-4 py-3">Date</th>
+                <th class="px-4 py-3">Customer</th>
+                <th class="px-4 py-3">Place of Supply</th>
+                <th class="px-4 py-3 text-right">Grand Total</th>
+                <th class="px-4 py-3">Status</th>
+                <th class="px-4 py-3 text-right">Actions</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200 dark:divide-indigo-950">
+            {% for inv in invoices %}
+            <tr class="hover:bg-slate-50 dark:hover:bg-indigo-950/30">
+                <td class="px-4 py-3 font-mono font-semibold text-indigo-500 dark:text-indigo-400">
+                    <a href="{% url 'invoice_detail' inv.pk %}">{{ inv.invoice_number }}</a>
+                </td>
+                <td class="px-4 py-3">{{ inv.invoice_date|date:"d-M-Y" }}</td>
+                <td class="px-4 py-3 font-medium">{{ inv.customer.name }}</td>
+                <td class="px-4 py-3 text-xs">{{ inv.get_place_of_supply_display }}</td>
+                <td class="px-4 py-3 text-right font-semibold">Rs. {{ inv.grand_total|floatformat:2 }}</td>
+                <td class="px-4 py-3">
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold
+                        {% if inv.status == 'PAID' %}bg-emerald-500/20 text-emerald-400
+                        {% elif inv.status == 'OVERDUE' %}bg-rose-500/20 text-rose-400
+                        {% elif inv.status == 'CANCELLED' %}bg-slate-500/20 text-slate-400
+                        {% else %}bg-amber-500/20 text-amber-400{% endif %}">
+                        {{ inv.get_status_display }}
+                    </span>
+                </td>
+                <td class="px-4 py-3 text-right space-x-2">
+                    <a href="{% url 'invoice_detail' inv.pk %}" class="text-xs font-medium text-indigo-400 hover:underline">View</a>
+                    <a href="{% url 'download_invoice_pdf' inv.pk %}" target="_blank" class="text-xs font-medium text-emerald-400 hover:underline">PDF</a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="7" class="px-4 py-8 text-center text-slate-500">No invoices found. Click "+ Create Tax Invoice" to generate your first bill.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
 </div>
 {% endblock %}

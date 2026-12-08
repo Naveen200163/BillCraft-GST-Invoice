@@ -1,254 +1,116 @@
-{% extends 'invoices/base.html' %}
-{% block title %}{{ invoice.invoice_number }} - Official Tax Invoice{% endblock %}
+{% extends "base.html" %}
+{% block title %}{{ invoice.invoice_number }} | BillCraft{% endblock %}
 
 {% block content %}
-<style>
-    .official-voucher {
-        background-color: var(--card-bg);
-        border: 3px double var(--border-clr);
-        color: var(--value-clr);
-    }
-    .voucher-banner {
-        background-color: #000080;
-        color: #ffffff;
-        border-bottom: 2px solid var(--border-clr);
-    }
-    .voucher-grid-cell {
-        border: 1px solid var(--border-clr);
-        padding: 10px 14px;
-    }
-    .voucher-sub-label {
-        font-size: 0.7rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--label-clr);
-        background-color: var(--section-hdr-bg);
-        padding: 4px 10px;
-        border-bottom: 1px solid var(--border-clr);
-    }
-    .voucher-table th, .voucher-table td {
-        border: 1px solid var(--border-clr) !important;
-        padding: 8px 10px;
-    }
-    .signatory-box {
-        border: 1px dashed var(--border-clr);
-        min-height: 85px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-    }
-</style>
-
-<!-- Action Toolbar -->
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
-    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-arrow-left"></i> Back to Dashboard
-    </a>
-
-    <div class="d-flex flex-wrap align-items-center gap-2">
-        <form method="POST" action="{% url 'update_invoice_status' invoice.pk %}" class="d-flex gap-1">
-            {% csrf_token %}
-            <select name="status" class="form-select form-select-sm">
-                {% for st in statuses %}
-                    <option value="{{ st }}" {% if invoice.status == st %}selected{% endif %}>{{ st }}</option>
-                {% endfor %}
-            </select>
-            <button type="submit" class="btn btn-secondary btn-sm">Update Status</button>
-        </form>
-
-        <button type="button" onclick="window.print()" class="btn btn-outline-primary btn-sm">
-            <i class="bi bi-printer"></i> Print Bill
-        </button>
-
-        <a href="{% url 'download_invoice_pdf' invoice.pk %}" class="btn btn-navy btn-sm">
-            <i class="bi bi-file-earmark-pdf"></i> Download Official PDF
-        </a>
-
-        <form method="POST" action="{% url 'delete_invoice' invoice.pk %}" onsubmit="return confirm('Delete this invoice?');">
-            {% csrf_token %}
-            <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
-        </form>
-    </div>
-</div>
-
-<!-- Official Tax Invoice Document -->
-<div class="official-voucher shadow-sm mx-auto" style="max-width: 920px;">
-    <!-- Top Govt/Official Header -->
-    <div class="voucher-banner px-4 py-3 d-flex flex-wrap justify-content-between align-items-center">
+<div class="max-w-5xl mx-auto space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h4 class="mb-0 fw-bold tracking-wide">TAX INVOICE</h4>
-            <small class="opacity-75">Issued under Section 31 of the CGST Act, 2017</small>
+            <h1 class="text-2xl font-bold font-mono">{{ invoice.invoice_number }}</h1>
+            <p class="text-xs text-slate-400">Date: {{ invoice.invoice_date|date:"d-M-Y" }} | Status: <strong>{{ invoice.get_status_display }}</strong></p>
         </div>
-        <div class="text-end">
-            <span class="badge bg-light text-dark fw-bold px-3 py-1">ORIGINAL FOR RECIPIENT</span>
-            <div class="small mt-1">
-                Status:
-                <strong class="text-uppercase {% if invoice.status == 'Paid' %}text-info{% else %}text-warning{% endif %}">
-                    {{ invoice.status }}
-                </strong>
-            </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{% url 'download_invoice_pdf' invoice.pk %}" target="_blank" class="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">
+                Download / Print PDF
+            </a>
+            <a href="{{ whatsapp_url }}" target="_blank" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">
+                Share via WhatsApp
+            </a>
+            {% if invoice.status != 'PAID' and invoice.status != 'CANCELLED' %}
+            <form method="post" action="{% url 'mark_invoice_paid' invoice.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white">Mark Paid</button>
+            </form>
+            {% endif %}
+            {% if invoice.status != 'CANCELLED' %}
+            <form method="post" action="{% url 'cancel_invoice' invoice.pk %}" onsubmit="return confirm('Cancel invoice and restore stock?');">
+                {% csrf_token %}
+                <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white">Cancel Invoice</button>
+            </form>
+            {% endif %}
         </div>
     </div>
 
-    <!-- Supplier & Invoice Metadata Grid -->
-    <div class="row g-0">
-        <div class="col-md-7 voucher-grid-cell">
-            <div class="field-label">1. Supplier / Consignor Details</div>
-            <h5 class="fw-bold mb-1 mt-1">{{ profile.business_name|default:user.username }}</h5>
-            <p class="small mb-2" style="white-space: pre-line;">{{ profile.address|default:"Registered Office Address Not Configured" }}</p>
-            <div class="row g-2 small pt-1 border-top" style="border-color: var(--border-clr) !important;">
-                <div class="col-sm-6">
-                    <span class="field-label mb-0">GSTIN / UIN</span>
-                    <span class="field-value font-monospace">{{ profile.gstin|default:"UNREGISTERED" }}</span>
-                </div>
-                <div class="col-sm-6">
-                    <span class="field-label mb-0">State Name</span>
-                    <span class="field-value">{{ profile.state|default:"Tamil Nadu" }}</span>
-                </div>
-            </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="p-4 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950 text-sm">
+            <p class="text-xs font-bold uppercase text-indigo-400 mb-1">Supplier</p>
+            <p class="font-bold">{{ profile.company_name|default:invoice.user.username }}</p>
+            <p class="text-xs text-slate-400">{{ profile.address }}</p>
+            <p class="text-xs mt-1">GSTIN: <span class="font-mono">{{ profile.gstin }}</span></p>
         </div>
-
-        <div class="col-md-5 p-0">
-            <div class="row g-0 h-100">
-                <div class="col-6 voucher-grid-cell">
-                    <span class="field-label">Invoice No.</span>
-                    <span class="field-value font-monospace">{{ invoice.invoice_number }}</span>
-                </div>
-                <div class="col-6 voucher-grid-cell">
-                    <span class="field-label">Dated</span>
-                    <span class="field-value">{{ invoice.issue_date|date:"d-M-Y" }}</span>
-                </div>
-                <div class="col-6 voucher-grid-cell">
-                    <span class="field-label">Due Date</span>
-                    <span class="field-value">{{ invoice.due_date|date:"d-M-Y" }}</span>
-                </div>
-                <div class="col-6 voucher-grid-cell">
-                    <span class="field-label">Mode / Terms</span>
-                    <span class="field-value">NEFT / UPI / Bank</span>
-                </div>
-            </div>
+        <div class="p-4 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950 text-sm">
+            <p class="text-xs font-bold uppercase text-indigo-400 mb-1">Recipient / Buyer</p>
+            <p class="font-bold">{{ invoice.customer.name }}</p>
+            <p class="text-xs text-slate-400">{{ invoice.customer.billing_address }}</p>
+            <p class="text-xs mt-1">GSTIN: <span class="font-mono">{{ invoice.customer.gstin|default:"Unregistered (B2C)" }}</span> | PoS: {{ invoice.get_place_of_supply_display }}</p>
         </div>
     </div>
 
-    <!-- Recipient & Supply Classification Grid -->
-    <div class="row g-0">
-        <div class="col-md-7 voucher-grid-cell">
-            <div class="field-label">2. Details of Receiver (Billed To)</div>
-            <h6 class="fw-bold mb-1 mt-1">{{ invoice.client.name }}</h6>
-            <p class="small mb-2" style="white-space: pre-line;">{{ invoice.client.address|default:"Address not provided" }}</p>
-            <div class="row g-2 small pt-1 border-top" style="border-color: var(--border-clr) !important;">
-                <div class="col-sm-6">
-                    <span class="field-label mb-0">Recipient GSTIN</span>
-                    <span class="field-value font-monospace">{{ invoice.client.gstin|default:"N/A (B2C)" }}</span>
-                </div>
-                <div class="col-sm-6">
-                    <span class="field-label mb-0">Place of Supply</span>
-                    <span class="field-value">{{ invoice.client.state }}</span>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-md-5 voucher-grid-cell d-flex flex-column justify-content-between">
-            <div>
-                <span class="field-label">3. Tax Regime Classification</span>
-                <div class="field-value mt-1">
-                    {% if invoice.is_interstate %}
-                        Inter-State Supply (IGST Applicable)
-                    {% else %}
-                        Intra-State Supply (CGST + SGST Applicable)
-                    {% endif %}
-                </div>
-            </div>
-            <div class="pt-2 border-top" style="border-color: var(--border-clr) !important;">
-                <span class="field-label mb-0">Tax Payable on Reverse Charge</span>
-                <span class="field-value">No</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Schedule of Goods / Services Table -->
-    <div class="voucher-sub-label">4. Schedule of Goods / Services & Tax Computation</div>
-    <div class="table-responsive">
-        <table class="table voucher-table align-middle mb-0">
-            <thead class="custom-thead">
+    <div class="overflow-x-auto rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950">
+        <table class="w-full text-xs text-left">
+            <thead class="bg-slate-100 dark:bg-slate-900/80 uppercase text-slate-400">
                 <tr>
-                    <th class="text-center" style="width: 50px;">Sl.</th>
-                    <th>Description of Goods / Services</th>
-                    <th class="text-center">HSN/SAC</th>
-                    <th class="text-end">Qty</th>
-                    <th class="text-end">Rate (₹)</th>
-                    <th class="text-end">Taxable Val (₹)</th>
-                    <th class="text-center">GST %</th>
-                    <th class="text-end">Tax Amt (₹)</th>
-                    <th class="text-end">Total (₹)</th>
+                    <th class="px-4 py-3">Description</th>
+                    <th class="px-4 py-3">HSN/SAC</th>
+                    <th class="px-4 py-3 text-right">Qty</th>
+                    <th class="px-4 py-3 text-right">Rate</th>
+                    <th class="px-4 py-3 text-right">Taxable</th>
+                    <th class="px-4 py-3 text-right">GST%</th>
+                    <th class="px-4 py-3 text-right">Tax Amt</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody class="divide-y divide-slate-200 dark:divide-indigo-950">
                 {% for item in invoice.items.all %}
                 <tr>
-                    <td class="text-center">{{ forloop.counter }}</td>
-                    <td class="fw-semibold">{{ item.description }}</td>
-                    <td class="text-center font-monospace small">{{ item.hsn_code|default:"-" }}</td>
-                    <td class="text-end">{{ item.quantity }}</td>
-                    <td class="text-end">{{ item.unit_price|floatformat:2 }}</td>
-                    <td class="text-end">{{ item.base_amount|floatformat:2 }}</td>
-                    <td class="text-center">{{ item.gst_rate|floatformat:0 }}%</td>
-                    <td class="text-end">{{ item.tax_amount|floatformat:2 }}</td>
-                    <td class="text-end fw-bold">{{ item.total_amount|floatformat:2 }}</td>
+                    <td class="px-4 py-3 font-medium">{{ item.description }}</td>
+                    <td class="px-4 py-3 font-mono">{{ item.hsn_sac }} ({{ item.code_type }})</td>
+                    <td class="px-4 py-3 text-right">{{ item.quantity }}</td>
+                    <td class="px-4 py-3 text-right">{{ item.unit_price }}</td>
+                    <td class="px-4 py-3 text-right">{{ item.taxable_value }}</td>
+                    <td class="px-4 py-3 text-right">{{ item.gst_rate }}%</td>
+                    <td class="px-4 py-3 text-right">
+                        {% if invoice.is_inter_state %}IGST: {{ item.igst_amount }}{% else %}CGST: {{ item.cgst_amount }} + SGST: {{ item.sgst_amount }}{% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 
-    <!-- Tax Totals & Signatory Footer -->
-    <div class="row g-0">
-        <div class="col-md-7 voucher-grid-cell d-flex flex-column justify-content-between">
-            <div>
-                <span class="field-label">Remarks / Payment Instructions</span>
-                <p class="small mb-3">{{ invoice.notes|default:"Thank you for your business." }}</p>
-            </div>
-            <div class="small pt-2 border-top" style="border-color: var(--border-clr) !important;">
-                <span class="field-label">Declaration</span>
-                <p class="mb-0" style="font-size: 0.78rem; color: var(--label-clr);">
-                    We declare that this invoice shows the actual price of the goods/services described and that all particulars are true and correct.
-                </p>
-            </div>
+    <!-- Auditor Slab-Wise Summary -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="p-4 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950">
+            <h3 class="text-xs font-bold uppercase text-indigo-400 mb-2">GST Slab-Wise Breakup</h3>
+            <table class="w-full text-xs">
+                <thead class="text-slate-400 border-b border-slate-200 dark:border-indigo-900">
+                    <tr>
+                        <th class="py-1 text-left">Slab</th>
+                        <th class="py-1 text-right">Taxable</th>
+                        <th class="py-1 text-right">CGST</th>
+                        <th class="py-1 text-right">SGST</th>
+                        <th class="py-1 text-right">IGST</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-indigo-950">
+                    {% for rate, data in slab_summary.items %}
+                    <tr>
+                        <td class="py-1.5 font-semibold">{{ rate }}%</td>
+                        <td class="py-1.5 text-right">{{ data.taxable|floatformat:2 }}</td>
+                        <td class="py-1.5 text-right">{{ data.cgst|floatformat:2 }}</td>
+                        <td class="py-1.5 text-right">{{ data.sgst|floatformat:2 }}</td>
+                        <td class="py-1.5 text-right">{{ data.igst|floatformat:2 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
 
-        <div class="col-md-5 p-0">
-            <table class="table voucher-table mb-0">
-                <tr>
-                    <td class="field-label mb-0">Total Taxable Value</td>
-                    <td class="text-end field-value">₹{{ invoice.subtotal|floatformat:2 }}</td>
-                </tr>
-                {% if invoice.is_interstate %}
-                <tr>
-                    <td class="field-label mb-0">Add: IGST Output</td>
-                    <td class="text-end field-value">₹{{ invoice.igst_amount|floatformat:2 }}</td>
-                </tr>
-                {% else %}
-                <tr>
-                    <td class="field-label mb-0">Add: CGST Output</td>
-                    <td class="text-end field-value">₹{{ invoice.cgst_amount|floatformat:2 }}</td>
-                </tr>
-                <tr>
-                    <td class="field-label mb-0">Add: SGST Output</td>
-                    <td class="text-end field-value">₹{{ invoice.sgst_amount|floatformat:2 }}</td>
-                </tr>
-                {% endif %}
-                <tr style="background-color: var(--section-hdr-bg);">
-                    <td class="fw-bold text-uppercase">Grand Total (Incl. Tax)</td>
-                    <td class="text-end fw-bold fs-5">₹{{ invoice.grand_total|floatformat:2 }}</td>
-                </tr>
-            </table>
-
-            <div class="p-3 signatory-box text-end">
-                <small class="fw-bold">For {{ profile.business_name|default:user.username }}</small>
-                <div class="pt-4">
-                    <span class="field-label mb-0">Authorised Signatory</span>
-                </div>
+        <div class="p-4 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950 text-sm space-y-1.5">
+            <div class="flex justify-between"><span>Taxable Value:</span><span>Rs. {{ invoice.subtotal|floatformat:2 }}</span></div>
+            <div class="flex justify-between"><span>Total GST:</span><span>Rs. {{ invoice.total_tax|floatformat:2 }}</span></div>
+            <div class="flex justify-between text-xs text-slate-400"><span>Round Off:</span><span>Rs. {{ invoice.round_off }}</span></div>
+            <div class="flex justify-between text-lg font-bold text-emerald-400 pt-2 border-t border-slate-200 dark:border-indigo-900">
+                <span>Grand Total:</span><span>Rs. {{ invoice.grand_total|floatformat:2 }}</span>
             </div>
         </div>
     </div>

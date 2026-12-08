@@ -1,202 +1,266 @@
-{% extends 'invoices/base.html' %}
-{% block title %}New Invoice - BillCraft{% endblock %}
+{% extends "base.html" %}
+{% block title %}Create Tax Invoice | BillCraft{% endblock %}
 
 {% block content %}
-<div class="card shadow-sm border-0">
-    <div class="card-header section-header py-3 d-flex justify-content-between align-items-center">
-        <div>
-            <h5 class="mb-0 fw-bold">Create GST Invoice</h5>
-            <small class="text-muted">Your Home State: <strong id="bizState" data-state="{{ business_state }}">{{ business_state }}</strong></small>
-        </div>
-        <span id="taxModeBadge" class="badge bg-primary fs-6">Intra-State: CGST + SGST</span>
+<div class="max-w-6xl mx-auto">
+    <div class="flex items-center justify-between mb-5">
+        <h1 class="text-2xl font-bold">Generate GST Tax Invoice</h1>
+        <span id="taxModeBadge" class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300">
+            Intra-State (CGST + SGST)
+        </span>
     </div>
 
-    <div class="card-body p-4">
-        <form method="POST">
-            {% csrf_token %}
-            <div class="row g-3 mb-4">
-                <div class="col-md-4">
-                    <label class="form-label fw-semibold">Select Client *</label>
-                    <select name="client" id="clientSelect" class="form-select" required>
-                        {% for c in clients %}
-                            <option value="{{ c.pk }}" data-state="{{ c.state }}">{{ c.name }} ({{ c.state }})</option>
-                        {% endfor %}
+    <form method="post" class="space-y-6">
+        {% csrf_token %}
+        <!-- Customer & Invoice Metadata -->
+        <div class="p-5 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+                <label class="block text-xs font-semibold mb-1">Recipient / Buyer *</label>
+                <select name="customer" id="customerSelect" required class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900">
+                    <option value="">-- Select Customer --</option>
+                    {% for c in customers %}
+                    <option value="{{ c.id }}">{{ c.name }} {% if c.gstin %}({{ c.gstin }}){% endif %}</option>
+                    {% endfor %}
+                </select>
+                <p id="customerMeta" class="text-xs text-indigo-400 mt-1.5"></p>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold mb-1">Place of Supply *</label>
+                <select name="place_of_supply" id="posSelect" onchange="recalculateInvoice()" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900">
+                    {% for code, name in state_codes.items %}
+                    <option value="{{ code }}" {% if code == '33' %}selected{% endif %}>{{ code }} - {{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold mb-1">Payment Mode & Status</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" name="payment_mode" value="UPI / Bank" class="px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900">
+                    <select name="status" class="px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900">
+                        <option value="UNPAID">Unpaid</option>
+                        <option value="PAID">Paid</option>
                     </select>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label fw-semibold">Invoice # *</label>
-                    <input type="text" name="invoice_number" value="{{ next_num }}" class="form-control" required>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold">Issue Date *</label>
-                    <input type="date" name="issue_date" value="{{ today }}" class="form-control" required>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold">Due Date *</label>
-                    <input type="date" name="due_date" value="{{ default_due }}" class="form-control" required>
                 </div>
             </div>
 
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h6 class="fw-bold mb-0">Invoice Items</h6>
-                <button type="button" onclick="addRow()" class="btn btn-outline-primary btn-sm">
+            <div>
+                <label class="block text-xs font-semibold mb-1">Invoice Date *</label>
+                <input type="date" name="invoice_date" value="{{ today }}" required class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900">
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold mb-1">Due Date</label>
+                <input type="date" name="due_date" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900">
+            </div>
+
+            <div class="flex items-center pt-5">
+                <label class="inline-flex items-center gap-2 text-sm cursor-pointer">
+                    <input type="checkbox" name="reverse_charge" class="rounded text-indigo-600">
+                    <span>Reverse Charge Applicable (RCM)</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Line Items Table -->
+        <div class="p-5 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-sm font-bold uppercase tracking-wider text-indigo-400">Line Items (Goods / Services)</h2>
+                <button type="button" onclick="addItemRow()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">
                     + Add Item Row
                 </button>
             </div>
 
-            <div class="table-responsive mb-4">
-                <table class="table table-bordered align-middle">
-                    <thead class="custom-thead">
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left" id="itemsTable">
+                    <thead class="uppercase text-slate-400 border-b border-slate-200 dark:border-indigo-900">
                         <tr>
-                            <th>Description *</th>
-                            <th style="width: 130px;">HSN/SAC</th>
-                            <th style="width: 90px;">Qty *</th>
-                            <th style="width: 140px;">Rate (₹) *</th>
-                            <th style="width: 130px;">GST %</th>
-                            <th style="width: 50px;"></th>
+                            <th class="py-2 pr-2 w-40">Quick Product</th>
+                            <th class="py-2 px-2">Description *</th>
+                            <th class="py-2 px-2 w-28">HSN / SAC *</th>
+                            <th class="py-2 px-2 w-20">Qty</th>
+                            <th class="py-2 px-2 w-28">Rate (Rs.)</th>
+                            <th class="py-2 px-2 w-20">Disc %</th>
+                            <th class="py-2 px-2 w-24">GST %</th>
+                            <th class="py-2 px-2 w-28 text-right">Line Total</th>
+                            <th class="py-2 pl-2 w-10"></th>
                         </tr>
                     </thead>
-                    <tbody id="itemsBody">
+                    <tbody id="itemsBody" class="divide-y divide-slate-200 dark:divide-indigo-950">
                         <tr class="item-row">
-                            <td><input type="text" name="description[]" class="form-control form-control-sm" placeholder="Service or Product name" required></td>
-                            <td><input type="text" name="hsn_code[]" class="form-control form-control-sm" placeholder="998314"></td>
-                            <td><input type="number" name="quantity[]" value="1" min="1" oninput="recalculate()" class="qty-input form-control form-control-sm" required></td>
-                            <td><input type="number" step="0.01" name="unit_price[]" placeholder="10000" oninput="recalculate()" class="price-input form-control form-control-sm" required></td>
-                            <td>
-                                <select name="gst_rate[]" onchange="recalculate()" class="gst-input form-select form-select-sm">
-                                    {% for rate, label in gst_rates %}
-                                        <option value="{{ rate }}" {% if rate == 18 %}selected{% endif %}>{{ label }}</option>
+                            <td class="py-2 pr-2">
+                                <input type="hidden" name="product_id[]" class="prod-id">
+                                <select onchange="fillProductRow(this)" class="w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900">
+                                    <option value="">Custom Item</option>
+                                    {% for p in products %}
+                                    <option value="{{ p.id }}">{{ p.name }} ({{ p.code_type }})</option>
                                     {% endfor %}
                                 </select>
                             </td>
-                            <td class="text-center">
-                                <button type="button" onclick="removeRow(this)" class="btn btn-sm btn-outline-danger">✕</button>
+                            <td class="py-2 px-2"><input type="text" name="description[]" required placeholder="Item or Service name" class="desc-input w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900"></td>
+                            <td class="py-2 px-2"><input type="text" name="hsn_sac[]" required placeholder="8471 / 998314" class="hsn-input w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900"></td>
+                            <td class="py-2 px-2"><input type="number" step="0.01" name="quantity[]" value="1" oninput="recalculateInvoice()" class="qty-input w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900"></td>
+                            <td class="py-2 px-2"><input type="number" step="0.01" name="unit_price[]" value="0" oninput="recalculateInvoice()" class="price-input w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900"></td>
+                            <td class="py-2 px-2"><input type="number" step="0.01" name="discount_percent[]" value="0" oninput="recalculateInvoice()" class="disc-input w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900"></td>
+                            <td class="py-2 px-2">
+                                <select name="gst_rate[]" onchange="recalculateInvoice()" class="gst-input w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900">
+                                    <option value="0">0%</option>
+                                    <option value="5">5%</option>
+                                    <option value="12">12%</option>
+                                    <option value="18" selected>18%</option>
+                                    <option value="28">28%</option>
+                                </select>
                             </td>
+                            <td class="py-2 px-2 text-right font-semibold row-total">0.00</td>
+                            <td class="py-2 pl-2 text-right"><button type="button" onclick="removeRow(this)" class="text-rose-400 hover:text-rose-300 font-bold">X</button></td>
                         </tr>
                     </tbody>
                 </table>
             </div>
+        </div>
 
-            <div class="row g-4">
-                <div class="col-md-6">
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Payment Status</label>
-                        <select name="status" class="form-select w-50">
-                            {% for st in statuses %}
-                                <option value="{{ st }}">{{ st }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label fw-semibold">Notes / Terms</label>
-                        <textarea name="notes" rows="2" class="form-control">Thank you for your business!</textarea>
-                    </div>
-                </div>
-
-                <div class="col-md-6">
-                    <div class="card summary-box">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between mb-2">
-                                <span>Subtotal:</span>
-                                <strong id="subtotalDisplay">₹0.00</strong>
-                            </div>
-                            <div id="intraRows">
-                                <div class="d-flex justify-content-between mb-2">
-                                    <span>CGST:</span>
-                                    <span id="cgstDisplay">₹0.00</span>
-                                </div>
-                                <div class="d-flex justify-content-between mb-2">
-                                    <span>SGST:</span>
-                                    <span id="sgstDisplay">₹0.00</span>
-                                </div>
-                            </div>
-                            <div id="interRow" class="d-none d-flex justify-content-between mb-2">
-                                <span>IGST:</span>
-                                <span id="igstDisplay">₹0.00</span>
-                            </div>
-                            <hr>
-                            <div class="d-flex justify-content-between fs-5 fw-bold text-primary">
-                                <span>Grand Total:</span>
-                                <span id="grandTotalDisplay">₹0.00</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+        <!-- Live Slab Breakup & Totals Preview -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div class="p-5 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950">
+                <h3 class="text-xs font-bold uppercase text-indigo-400 mb-3">Live Slab-Wise Tax Preview (Auditor Format)</h3>
+                <table class="w-full text-xs">
+                    <thead class="text-slate-400 border-b border-slate-200 dark:border-indigo-900">
+                        <tr>
+                            <th class="py-1.5 text-left">Slab</th>
+                            <th class="py-1.5 text-right">Taxable</th>
+                            <th class="py-1.5 text-right">CGST</th>
+                            <th class="py-1.5 text-right">SGST</th>
+                            <th class="py-1.5 text-right">IGST</th>
+                        </tr>
+                    </thead>
+                    <tbody id="liveSlabBody" class="divide-y divide-slate-200 dark:divide-indigo-950"></tbody>
+                </table>
             </div>
 
-            <div class="d-flex justify-content-end gap-2 mt-4">
-                <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">Cancel</a>
-                <button type="submit" class="btn btn-navy px-4 fw-semibold">Save Invoice</button>
+            <div class="p-5 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950 space-y-2 text-sm">
+                <div class="flex justify-between"><span>Taxable Subtotal:</span><span id="liveSubtotal">Rs. 0.00</span></div>
+                <div class="flex justify-between"><span>Total GST:</span><span id="liveTax">Rs. 0.00</span></div>
+                <div class="flex justify-between text-xs text-slate-400"><span>Round Off:</span><span id="liveRoundOff">Rs. +0.00</span></div>
+                <div class="flex justify-between text-lg font-bold text-emerald-400 pt-2 border-t border-slate-200 dark:border-indigo-900">
+                    <span>Grand Total:</span><span id="liveGrandTotal">Rs. 0.00</span>
+                </div>
+                <button type="submit" class="w-full mt-3 py-2.5 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow">
+                    Save & Generate GST Invoice
+                </button>
             </div>
-        </form>
-    </div>
+        </div>
+    </form>
 </div>
-{% endblock %}
 
-{% block extra_js %}
 <script>
-    const clientSelect = document.getElementById('clientSelect');
-    const bizState = document.getElementById('bizState').dataset.state;
+const SELLER_STATE = "{{ profile.state_code|default:'33' }}";
 
-    function addRow() {
-        const tbody = document.getElementById('itemsBody');
-        const firstRow = tbody.querySelector('.item-row');
-        const newRow = firstRow.cloneNode(true);
-        newRow.querySelectorAll('input').forEach(input => {
-            input.value = (input.type === 'number' && input.name === 'quantity[]') ? '1' : '';
-        });
-        tbody.appendChild(newRow);
+document.getElementById('customerSelect').addEventListener('change', async function() {
+    const custId = this.value;
+    const metaEl = document.getElementById('customerMeta');
+    if (!custId) { metaEl.textContent = ''; return; }
+
+    const res = await fetch(`/api/customer/${custId}/`);
+    if (res.ok) {
+        const data = await res.json();
+        metaEl.textContent = `${data.gstin ? 'GSTIN: ' + data.gstin : 'Unregistered (B2C)'} | ${data.state_code} - ${data.state_name}`;
+        document.getElementById('posSelect').value = data.state_code;
+        recalculateInvoice();
     }
+});
 
-    function removeRow(btn) {
-        const rows = document.querySelectorAll('.item-row');
-        if (rows.length > 1) {
-            btn.closest('tr').remove();
-            recalculate();
-        }
+async function fillProductRow(selectEl) {
+    const row = selectEl.closest('tr');
+    const prodId = selectEl.value;
+    row.querySelector('.prod-id').value = prodId;
+    if (!prodId) return;
+
+    const res = await fetch(`/api/product/${prodId}/`);
+    if (res.ok) {
+        const p = await res.json();
+        row.querySelector('.desc-input').value = p.name;
+        row.querySelector('.hsn-input').value = p.hsn_sac;
+        row.querySelector('.price-input').value = p.unit_price;
+        row.querySelector('.gst-input').value = parseInt(p.gst_rate, 10);
+        recalculateInvoice();
     }
+}
 
-    function recalculate() {
-        let subtotal = 0;
-        let totalTax = 0;
+function addItemRow() {
+    const tbody = document.getElementById('itemsBody');
+    const firstRow = tbody.querySelector('.item-row');
+    const clone = firstRow.cloneNode(true);
+    clone.querySelectorAll('input').forEach(inp => inp.value = inp.classList.contains('qty-input') ? '1' : (inp.type === 'number' ? '0' : ''));
+    clone.querySelector('.row-total').textContent = '0.00';
+    tbody.appendChild(clone);
+}
 
-        document.querySelectorAll('.item-row').forEach(row => {
-            const qty = parseFloat(row.querySelector('.qty-input').value) || 0;
-            const price = parseFloat(row.querySelector('.price-input').value) || 0;
-            const gst = parseFloat(row.querySelector('.gst-input').value) || 0;
-            const base = qty * price;
-            subtotal += base;
-            totalTax += (base * gst) / 100;
-        });
+function removeRow(btn) {
+    const rows = document.querySelectorAll('.item-row');
+    if (rows.length > 1) {
+        btn.closest('tr').remove();
+        recalculateInvoice();
+    }
+}
 
-        const selectedOption = clientSelect.options[clientSelect.selectedIndex];
-        const clientState = selectedOption ? selectedOption.dataset.state : bizState;
-        const isInterstate = clientState !== bizState;
+function recalculateInvoice() {
+    const pos = document.getElementById('posSelect').value;
+    const isInter = SELLER_STATE !== pos;
+    const badge = document.getElementById('taxModeBadge');
+    badge.textContent = isInter ? 'Inter-State Supply (IGST)' : 'Intra-State Supply (CGST + SGST)';
 
-        const badge = document.getElementById('taxModeBadge');
-        const intraRows = document.getElementById('intraRows');
-        const interRow = document.getElementById('interRow');
+    let subtotal = 0;
+    let totalTax = 0;
+    const slabs = {};
 
-        if (isInterstate) {
-            badge.textContent = `Inter-State (${bizState} → ${clientState}): IGST`;
-            badge.className = "badge bg-info text-dark fs-6";
-            intraRows.classList.add('d-none');
-            interRow.classList.remove('d-none');
-            document.getElementById('igstDisplay').textContent = `₹${totalTax.toFixed(2)}`;
+    document.querySelectorAll('.item-row').forEach(row => {
+        const qty = parseFloat(row.querySelector('.qty-input').value) || 0;
+        const price = parseFloat(row.querySelector('.price-input').value) || 0;
+        const disc = parseFloat(row.querySelector('.disc-input').value) || 0;
+        const rate = parseFloat(row.querySelector('.gst-input').value) || 0;
+
+        const gross = qty * price;
+        const taxable = gross - (gross * disc / 100);
+        const tax = taxable * rate / 100;
+        const lineTotal = taxable + tax;
+
+        row.querySelector('.row-total').textContent = lineTotal.toFixed(2);
+        subtotal += taxable;
+        totalTax += tax;
+
+        if (!slabs[rate]) slabs[rate] = { taxable: 0, cgst: 0, sgst: 0, igst: 0 };
+        slabs[rate].taxable += taxable;
+        if (isInter) {
+            slabs[rate].igst += tax;
         } else {
-            badge.textContent = `Intra-State (${bizState}): CGST + SGST`;
-            badge.className = "badge bg-primary fs-6";
-            intraRows.classList.remove('d-none');
-            interRow.classList.add('d-none');
-            document.getElementById('cgstDisplay').textContent = `₹${(totalTax / 2).toFixed(2)}`;
-            document.getElementById('sgstDisplay').textContent = `₹${(totalTax / 2).toFixed(2)}`;
+            slabs[rate].cgst += tax / 2;
+            slabs[rate].sgst += tax / 2;
         }
+    });
 
-        document.getElementById('subtotalDisplay').textContent = `₹${subtotal.toFixed(2)}`;
-        document.getElementById('grandTotalDisplay').textContent = `₹${(subtotal + totalTax).toFixed(2)}`;
-    }
+    const exact = subtotal + totalTax;
+    const rounded = Math.round(exact);
+    const roundOff = rounded - exact;
 
-    clientSelect.addEventListener('change', recalculate);
-    recalculate();
+    document.getElementById('liveSubtotal').textContent = `Rs. ${subtotal.toFixed(2)}`;
+    document.getElementById('liveTax').textContent = `Rs. ${totalTax.toFixed(2)}`;
+    document.getElementById('liveRoundOff').textContent = `Rs. ${roundOff >= 0 ? '+' : ''}${roundOff.toFixed(2)}`;
+    document.getElementById('liveGrandTotal').textContent = `Rs. ${rounded.toFixed(2)}`;
+
+    const slabBody = document.getElementById('liveSlabBody');
+    slabBody.innerHTML = '';
+    Object.keys(slabs).sort((a, b) => a - b).forEach(rate => {
+        const s = slabs[rate];
+        slabBody.innerHTML += `
+            <tr>
+                <td class="py-1.5 font-semibold">${rate}%</td>
+                <td class="py-1.5 text-right">${s.taxable.toFixed(2)}</td>
+                <td class="py-1.5 text-right">${s.cgst.toFixed(2)}</td>
+                <td class="py-1.5 text-right">${s.sgst.toFixed(2)}</td>
+                <td class="py-1.5 text-right">${s.igst.toFixed(2)}</td>
+            </tr>`;
+    });
+}
 </script>
 {% endblock %}

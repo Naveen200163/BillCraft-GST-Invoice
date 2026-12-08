@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}GST Business Settings | BillCraft{% endblock %}
+{% block content %}
+<div class="max-w-2xl mx-auto p-6 rounded-2xl bg-white dark:bg-navycard border border-slate-200 dark:border-indigo-950">
+    <h1 class="text-xl font-bold mb-4">Supplier Business & GST Profile</h1>
+    <form method="post" enctype="multipart/form-data" class="space-y-4 text-sm">
+        {% csrf_token %}
+        <div><label class="block text-xs mb-1">Company / Trade Name *</label><input type="text" name="company_name" value="{{ profile.company_name }}" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900"></div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div><label class="block text-xs mb-1">15-Digit GSTIN *</label><input type="text" name="gstin" maxlength="15" value="{{ profile.gstin }}" required placeholder="33AABCU9603R1ZM" class="w-full px-3 py-2 rounded-xl font-mono uppercase bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900"></div>
+            <div><label class="block text-xs mb-1">Registered State *</label>
+                <select name="state_code" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900">
+                    {% for code, name in state_codes.items %}
+                    <option value="{{ code }}" {% if profile.state_code == code %}selected{% endif %}>{{ code }} - {{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div><label class="block text-xs mb-1">Business Address *</label><textarea name="address" rows="2" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900">{{ profile.address }}</textarea></div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div><label class="block text-xs mb-1">Phone *</label><input type="text" name="phone" value="{{ profile.phone }}" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900"></div>
+            <div><label class="block text-xs mb-1">UPI ID (For Dynamic QR in PDF)</label><input type="text" name="upi_id" value="{{ profile.upi_id }}" placeholder="merchant@okicici" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900"></div>
+        </div>
+        <div><label class="block text-xs mb-1">Bank Account Details (Shown on PDF Footer)</label><textarea name="bank_details" rows="2" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-navybase border border-slate-300 dark:border-indigo-900">{{ profile.bank_details }}</textarea></div>
+        <div><label class="block text-xs mb-1">Authorized Signature Image (PNG/JPG)</label><input type="file" name="signature" accept="image/*" class="w-full text-xs"></div>
+        <button type="submit" class="w-full py-2.5 rounded-xl font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">Save GST Settings</button>
+    </form>
+</div>
+{% endblock %}

@@ -25,7 +25,7 @@ SECRET_KEY = 'django-insecure-@%=y=k8n&7$s!%p-m(2qz27pua574=cs%+sgp&2cod!kiwjg8e
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = [*]
+ALLOWED_HOSTS = ['*']
 
 
 # Application definition
@@ -55,10 +55,11 @@ ROOT_URLCONF = 'billcraft.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [BASE_DIR / 'invoices' / 'templates' / 'invoices'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
+                'django.template.context_processors.debug',
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
@@ -66,7 +67,6 @@ TEMPLATES = [
         },
     },
 ]
-
 WSGI_APPLICATION = 'billcraft.wsgi.application'
 
 
@@ -128,3 +128,12 @@ MAILERS = {
 }
 
 LOGIN_URL = "login"
+
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'dashboard'
+
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+
+DEFAULT_FROM_EMAIL = 'noreply@billcraft.local'

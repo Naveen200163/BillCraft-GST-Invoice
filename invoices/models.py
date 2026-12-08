@@ -1,140 +1,191 @@
-from decimal import Decimal
-from django.db import models
+from collections import defaultdict
+from decimal import Decimal, ROUND_HALF_UP
+
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.db import models
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 
-INDIAN_STATES = [
-    ('Andhra Pradesh', 'Andhra Pradesh'),
-    ('Delhi', 'Delhi'),
-    ('Gujarat', 'Gujarat'),
-    ('Karnataka', 'Karnataka'),
-    ('Keralam', 'Keralam'),
-    ('Madhya Pradesh', 'Madhya Pradesh'),
-    ('Maharashtra', 'Maharashtra'),
-    ('Punjab', 'Punjab'),
-    ('Rajasthan', 'Rajasthan'),
-    ('Tamil Nadu', 'Tamil Nadu'),
-    ('Telangana', 'Telangana'),
-    ('Uttar Pradesh', 'Uttar Pradesh'),
-    ('West Bengal', 'West Bengal'),
-    ('Other', 'Other'),
-]
+from .validators import GST_STATE_CODES, classify_hsn_sac, validate_gstin
 
-GST_RATES = [
-    (Decimal('0.00'), '0% (Exempt)'),
-    (Decimal('5.00'), '5%'),
-    (Decimal('12.00'), '12%'),
-    (Decimal('18.00'), '18%'),
-    (Decimal('28.00'), '28%'),
-]
-
-STATUS_CHOICES = [
-    ('Unpaid', 'Unpaid'),
-    ('Paid', 'Paid'),
-    ('Overdue', 'Overdue'),
-]
+STATE_CHOICES = [(code, f"{code} - {name}") for code, name in GST_STATE_CODES.items()]
 
 
 class BusinessProfile(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='business_profile')
-    business_name = models.CharField(max_length=150)
-    gstin = models.CharField(max_length=15, blank=True, help_text="15-digit GSTIN (optional)")
-    email = models.EmailField(blank=True)
-    phone = models.CharField(max_length=15, blank=True)
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    company_name = models.CharField(max_length=150)
+    gstin = models.CharField(max_length=15, validators=[validate_gstin])
     address = models.TextField()
-    state = models.CharField(max_length=50, choices=INDIAN_STATES, default='Tamil Nadu')
+    state_code = models.CharField(max_length=2, choices=STATE_CHOICES, default="33")
+    phone = models.CharField(max_length=15)
+    upi_id = models.CharField(max_length=100, blank=True)
+    bank_details = models.TextField(blank=True)
+    signature = models.ImageField(upload_to="signatures/", blank=True, null=True)
+
+    def clean(self):
+        if self.gstin:
+            self.gstin = self.gstin.strip().upper()
+            if self.gstin[:2] != self.state_code:
+                raise ValidationError("Supplier GSTIN first 2 digits-um selected State Code-um match aagala.")
 
     def __str__(self):
-        return self.business_name
+        return self.company_name
 
 
-class Client(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='clients')
+class Customer(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
     name = models.CharField(max_length=150)
-    email = models.EmailField(blank=True)
+    gstin = models.CharField(max_length=15, blank=True, validators=[validate_gstin])
     phone = models.CharField(max_length=15, blank=True)
-    gstin = models.CharField(max_length=15, blank=True)
-    address = models.TextField(blank=True)
-    state = models.CharField(max_length=50, choices=INDIAN_STATES, default='Tamil Nadu')
-    created_at = models.DateTimeField(auto_now_add=True)
+    email = models.EmailField(blank=True)
+    billing_address = models.TextField()
+    state_code = models.CharField(max_length=2, choices=STATE_CHOICES, default="33")
+
+    def save(self, *args, **kwargs):
+        if self.gstin:
+            self.gstin = self.gstin.strip().upper()
+            if self.gstin[:2] in GST_STATE_CODES:
+                self.state_code = self.gstin[:2]
+        super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.name} ({self.state})"
+        return self.name
+
+
+class Product(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    name = models.CharField(max_length=150)
+    hsn_sac = models.CharField(max_length=8)
+    code_type = models.CharField(max_length=3, default="HSN", editable=False)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("18.00"))
+    stock_qty = models.PositiveIntegerField(default=0)
+
+    def clean(self):
+        self.code_type = classify_hsn_sac(self.hsn_sac)
+
+    def save(self, *args, **kwargs):
+        self.code_type = classify_hsn_sac(self.hsn_sac)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.name} ({self.hsn_sac})"
 
 
 class Invoice(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='invoices')
-    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name='invoices')
-    invoice_number = models.CharField(max_length=30)
-    issue_date = models.DateField(default=timezone.now)
-    due_date = models.DateField()
-    status = models.CharField(max_length=15, choices=STATUS_CHOICES, default='Unpaid')
-    notes = models.TextField(blank=True, default="Thank you for your business!")
-    created_at = models.DateTimeField(auto_now_add=True)
+    STATUS_CHOICES = [
+        ("PAID", "Paid"),
+        ("UNPAID", "Unpaid"),
+        ("OVERDUE", "Overdue"),
+        ("CANCELLED", "Cancelled"),
+    ]
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT)
+    invoice_number = models.CharField(max_length=16, unique=True, blank=True)
+    invoice_date = models.DateField(default=timezone.now)
+    due_date = models.DateField(null=True, blank=True)
+    place_of_supply = models.CharField(max_length=2, choices=STATE_CHOICES, default="33")
+    payment_mode = models.CharField(max_length=30, default="UPI / Bank Transfer")
+    reverse_charge = models.BooleanField(default=False)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="UNPAID")
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    total_tax = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    round_off = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    grand_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 
-    class Meta:
-        ordering = ['-created_at']
+    @property
+    def is_inter_state(self):
+        seller_state = getattr(getattr(self.user, "businessprofile", None), "state_code", "33")
+        return seller_state != self.place_of_supply
+
+    def get_tax_slab_summary(self):
+        slabs = defaultdict(lambda: {
+            "taxable": Decimal("0.00"),
+            "cgst": Decimal("0.00"),
+            "sgst": Decimal("0.00"),
+            "igst": Decimal("0.00"),
+            "total_tax": Decimal("0.00"),
+        })
+        for item in self.items.all():
+            rate = item.gst_rate
+            slabs[rate]["taxable"] += item.taxable_value
+            slabs[rate]["cgst"] += item.cgst_amount
+            slabs[rate]["sgst"] += item.sgst_amount
+            slabs[rate]["igst"] += item.igst_amount
+            slabs[rate]["total_tax"] += (item.cgst_amount + item.sgst_amount + item.igst_amount)
+        return dict(sorted(slabs.items()))
+
+    def recalculate_totals(self):
+        items = self.items.all()
+        sub = sum((i.taxable_value for i in items), Decimal("0.00"))
+        tax = sum((i.cgst_amount + i.sgst_amount + i.igst_amount for i in items), Decimal("0.00"))
+        exact_total = sub + tax
+        rounded = exact_total.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        self.subtotal = sub
+        self.total_tax = tax
+        self.round_off = rounded - exact_total
+        self.grand_total = rounded
+        self.save()
+
+    def save(self, *args, **kwargs):
+        if isinstance(self.invoice_date, str):
+            self.invoice_date = parse_date(self.invoice_date) or timezone.now().date()
+        if isinstance(self.due_date, str):
+            self.due_date = parse_date(self.due_date) if self.due_date else None
+
+        if not self.invoice_number:
+            today = self.invoice_date or timezone.now().date()
+            if isinstance(today, str):
+                today = parse_date(today) or timezone.now().date()
+            fy_start = today.year if today.month >= 4 else today.year - 1
+            fy_tag = f"{fy_start % 100:02d}-{(fy_start + 1) % 100:02d}"
+            count = Invoice.objects.filter(
+                user=self.user, invoice_number__startswith=f"INV/{fy_tag}/"
+            ).count() + 1
+            self.invoice_number = f"INV/{fy_tag}/{count:04d}"
+        super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.invoice_number} - {self.client.name}"
-
-    @property
-    def is_interstate(self) -> bool:
-        try:
-            return self.user.business_profile.state != self.client.state
-        except BusinessProfile.DoesNotExist:
-            return False
-
-    @property
-    def subtotal(self) -> Decimal:
-        return sum((item.base_amount for item in self.items.all()), Decimal('0.00'))
-
-    @property
-    def total_tax(self) -> Decimal:
-        return sum((item.tax_amount for item in self.items.all()), Decimal('0.00'))
-
-    @property
-    def cgst_amount(self) -> Decimal:
-        if self.is_interstate:
-            return Decimal('0.00')
-        return (self.total_tax / Decimal('2')).quantize(Decimal('0.01'))
-
-    @property
-    def sgst_amount(self) -> Decimal:
-        if self.is_interstate:
-            return Decimal('0.00')
-        return (self.total_tax / Decimal('2')).quantize(Decimal('0.01'))
-
-    @property
-    def igst_amount(self) -> Decimal:
-        if self.is_interstate:
-            return self.total_tax.quantize(Decimal('0.01'))
-        return Decimal('0.00')
-
-    @property
-    def grand_total(self) -> Decimal:
-        return (self.subtotal + self.total_tax).quantize(Decimal('0.01'))
+        return self.invoice_number
 
 
 class InvoiceItem(models.Model):
-    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name='items')
-    description = models.CharField(max_length=255)
-    hsn_code = models.CharField(max_length=15, blank=True, help_text="HSN/SAC Code")
-    quantity = models.PositiveIntegerField(default=1)
+    invoice = models.ForeignKey(Invoice, related_name="items", on_delete=models.CASCADE)
+    product = models.ForeignKey(Product, null=True, blank=True, on_delete=models.SET_NULL)
+    description = models.CharField(max_length=200)
+    hsn_sac = models.CharField(max_length=8)
+    code_type = models.CharField(max_length=3, default="HSN")
+    quantity = models.DecimalField(max_digits=10, decimal_places=2, default=1)
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
-    gst_rate = models.DecimalField(max_digits=5, decimal_places=2, choices=GST_RATES, default=Decimal('18.00'))
+    discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("18.00"))
+    taxable_value = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    cgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    sgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    igst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    def save(self, *args, **kwargs):
+        self.code_type = classify_hsn_sac(self.hsn_sac)
+        qty = Decimal(str(self.quantity))
+        price = Decimal(str(self.unit_price))
+        disc = Decimal(str(self.discount_percent))
+        rate = Decimal(str(self.gst_rate))
+
+        gross = qty * price
+        discount = (gross * disc / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        self.taxable_value = gross - discount
+
+        if self.invoice.is_inter_state:
+            self.igst_amount = (self.taxable_value * rate / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            self.cgst_amount = Decimal("0.00")
+            self.sgst_amount = Decimal("0.00")
+        else:
+            half_rate = rate / Decimal("2")
+            self.cgst_amount = (self.taxable_value * half_rate / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            self.sgst_amount = (self.taxable_value * half_rate / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            self.igst_amount = Decimal("0.00")
+        super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.description} (x{self.quantity})"
-
-    @property
-    def base_amount(self) -> Decimal:
-        return (Decimal(self.quantity) * self.unit_price).quantize(Decimal('0.01'))
-
-    @property
-    def tax_amount(self) -> Decimal:
-        return ((self.base_amount * self.gst_rate) / Decimal('100')).quantize(Decimal('0.01'))
-
-    @property
-    def total_amount(self) -> Decimal:
-        return (self.base_amount + self.tax_amount).quantize(Decimal('0.01'))
+        return f"{self.description} ({self.invoice.invoice_number})"
